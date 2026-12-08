@@ -154,6 +154,13 @@ Worker command: `agent --model grok-4.7-xhigh --force --print --output-format st
 Worker report: the last `{"type":"result"}` line; `is_error` and `result`.
 ```
 
+grok (Grok Build CLI; the executable is `agent` or `grok`):
+
+```text
+Worker command: `agent --model grok-4.7 --reasoning-effort high --always-approve --output-format stream-json -p`
+Worker report: the last `{"type":"result"}` line; `is_error`, `subtype` and `result`.
+```
+
 claude code (`--verbose` is required when `--print` is used with `stream-json`):
 
 ```text
