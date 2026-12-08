@@ -154,6 +154,13 @@ Worker command: `agent --model grok-4.7-xhigh --force --print --output-format st
 Worker report: the last `{"type":"result"}` line; `is_error` and `result`.
 ```
 
+claude code（`--print` 配合 `stream-json` 时必须加 `--verbose`）：
+
+```text
+Worker command: `claude --model claude-opus-5-5 --dangerously-skip-permissions --verbose --output-format stream-json -p`
+Worker report: the last `{"type":"result"}` line; `is_error`, `subtype` and `result`.
+```
+
 ## 任务目录结构
 
 ```text
