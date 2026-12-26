@@ -18,7 +18,7 @@ while (criteria not met)
 | 文件 | 使用者 | 作用 |
 |---|---|---|
 | `Criteria Task Designer.md` | 你最强的对话模型 | 聊需求、生成任务、生成后续任务 |
-| `Criteria Task Reviewer.md` | 能访问仓库的 Agent，最好与设计用的模型不同 | 独立审核已完成的任务 |
+| `Criteria Task Reviewer.md` | 能读取仓库并运行命令的 Agent，最好与设计用的模型不同 | 独立审核已完成的任务 |
 | `Goal-Driven.md` | Master Agent | 派发 Worker、验证每条 Criterion、存检查点、提交 |
 | `scripts/` | Master Agent | 后台启动和轮询 Worker（`launch` / `poll`）、运行验证（`verify`），分 `.sh` 和 `.ps1` |
 
@@ -71,9 +71,10 @@ Criteria for success: [[[[[ ... ]]]]]
 
 1. 记录基线：HEAD、stash 列表、status、diff、原始分支；
 2. 新建分支 `goal-driven/<任务名>` 和任务目录 `.git/goal-driven/<任务名>/`；
-3. 在任务目录里保存 `task.md`（两段文本原文），并按自己的 shell 从 Scripts 目录复制 `launch`、`poll` 和 `verify`（bash 用 `.sh`，PowerShell 7 用 `.ps1`；Windows 上一律用 `.ps1`）。读不到 Scripts 目录时，它会停下报告。
+3. 在任务目录里保存 `task.md`（两段文本原文），并按自己的 shell 从 Scripts 目录复制 `launch`、`poll` 和 `verify`（bash 用 `.sh`，PowerShell 7 用 `.ps1`；Windows 上一律用 `.ps1`）。读不到 Scripts 目录时，它会停下报告；
+4. 写好 `verification.md`，为每条 Criterion 定下具体的验证命令和预期结果，并先在基线上全部跑一遍。要求新行为的 Criterion 如果在基线上就通过，说明这条命令证明不了什么，必须修正。之后命令固定不变，确需修改时要记下原因。
 
-之后每一轮，Master 把 Worker Prompt 写入 `logs/round-<N>-prompt.md`，用复制来的 `launch` 在后台启动 Worker，用 `poll` 等它结束，再检查改动、验证每条 Criterion，合格的改动提交为检查点。
+之后每一轮，Master 把 Worker Prompt 写入 `logs/round-<N>-prompt.md`，用复制来的 `launch` 在后台启动 Worker，用 `poll` 等它结束，再检查改动、运行 `verification.md` 里的每条命令，合格的改动提交为检查点。
 
 **运行期间不要修改工作区。** Master 会把你的改动当成 Worker 的改动处理。
 
@@ -81,6 +82,7 @@ Criteria for success: [[[[[ ... ]]]]]
 
 * `git log --oneline`：某一轮留下了范围内的改动、且没有让已通过的 Criterion 退化时，会有一个检查点提交；所有 Criteria 通过后还有一个最终提交；
 * `.git/goal-driven/<任务名>/state.md`：已通过和未通过的 Criteria、失败过的方案；
+* `.git/goal-driven/<任务名>/verification.md`：每条 Criterion 怎么验证，以及在基线上的结果；
 * `.git/goal-driven/<任务名>/logs/`：每轮 Worker 和验证的完整输出。
 
 ### 4. 中断与恢复
@@ -93,11 +95,11 @@ Master 只会因为 Worker 无法解决的外部阻塞而停下：Worker 命令�
 
 ### 5. 新开对话审核
 
-Master 输出 `SUCCESS: ALL CRITERIA MET` 后，在能读取仓库、能运行 `git` 的 Agent（例如 Cursor）里**新开**一个对话，粘贴 `Criteria Task Reviewer.md`，并告诉它分支名 `goal-driven/<任务名>`。审核会自己读取任务目录里的 `task.md` 和 `state.md`，自己运行 diff，不修改任何内容。
+Master 输出 `SUCCESS: ALL CRITERIA MET` 后，在能读取仓库、能运行命令的 Agent（例如 Cursor）里**新开**一个对话，粘贴 `Criteria Task Reviewer.md`，并告诉它分支名 `goal-driven/<任务名>`。审核会把分支克隆到临时目录，先只根据 `task.md` 想好怎么证明每条 Criterion 并在那里实际运行，之后才对照 Master 的 `verification.md` 和 `state.md`。你的仓库不会被修改，Master 漏提交的文件也会因为缺失而暴露出来。
 
-独立的审核提示词和对话能让审核不受设计讨论的影响，也能节省设计对话的上下文。审核换一个和设计不同的模型，能减少两边盲点重合。如果审核无法访问仓库，就自己提供任务的两段文本、`git diff <基线>..goal-driven/<任务名>`（基线 HEAD 见 `state.md`）和 `state.md`；diff 太大时，先发 `git diff --stat`，再按它的要求逐个文件补充。
+独立的审核提示词和对话能让审核不受设计讨论的影响，也能节省设计对话的上下文。审核换一个和设计不同的模型，能减少两边盲点重合。如果审核无法访问仓库，就自己提供任务的两段文本、`git diff <基线>..goal-driven/<任务名>`（基线 HEAD 见 `state.md`）、`verification.md` 和 `state.md`；diff 太大时，先发 `git diff --stat`，再按它的要求逐个文件补充。这种情况下它什么都运行不了，结论最多是 `INCOMPLETE`。
 
-审核会输出 `VERDICT: PASS | FAIL`，以及标为 `[UNMET]`（确实没达标）、`[NEW REQUIREMENT]`（新的明确要求）、`[SUGGESTION]`（主观建议）的意见。主观建议由你自己取舍。
+审核会输出 `VERDICT: PASS | FAIL | INCOMPLETE`，以及标为 `[UNMET]`（确实没达标）、`[UNVERIFIED]`（没能运行验证，例如缺少硬件）、`[NEW REQUIREMENT]`（新的明确要求）、`[SUGGESTION]`（主观建议）的意见。`INCOMPLETE` 表示没有发现不达标，但有 Criterion 没跑过验证，合并前需要你自己确认。主观建议由你自己取舍。
 
 ### 6. 后续任务
 
@@ -175,6 +177,7 @@ Worker report: the last `{"type":"result"}` line; `is_error`, `subtype` and `res
 ├── <baseline>      # HEAD、stash 列表、status、diff、原始分支（文件名由 Master 决定）
 ├── task.md         # 一字不差的任务两段文本
 ├── state.md        # 目标、状态、检查点、Criteria、失败过的方案
+├── verification.md # 每条 Criterion 的验证命令、预期结果和基线结果
 ├── launch.* poll.* verify.*  # 按 Master 的 shell 从 scripts/ 复制的脚本（.sh 或 .ps1）
 └── logs/
     ├── round-<N>-prompt.md     # 本轮 Worker Prompt

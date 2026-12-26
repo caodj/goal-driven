@@ -18,7 +18,7 @@ while (criteria not met)
 | File | Used by | Purpose |
 |---|---|---|
 | `Criteria Task Designer.md` | Your strongest chat model | Discuss requirements, generate the task, generate follow-up tasks |
-| `Criteria Task Reviewer.md` | An agent with repository access, ideally a different model | Independently review a completed task |
+| `Criteria Task Reviewer.md` | An agent that can read the repository and run commands, ideally a different model | Independently review a completed task |
 | `Goal-Driven.md` | The Master Agent | Dispatch Workers, verify every Criterion, checkpoint, commit |
 | `scripts/` | The Master Agent | Detached Worker launch and polling (`launch` / `poll`), verification runs (`verify`); `.sh` and `.ps1` |
 
@@ -71,9 +71,10 @@ Start the Master session at the target project's repository root, make sure it h
 
 1. records the baseline: HEAD, stash list, status, diff, original branch;
 2. creates branch `goal-driven/<task-name>` and task directory `.git/goal-driven/<task-name>/`;
-3. saves `task.md` (the verbatim task block) in the task directory, and copies `launch`, `poll`, and `verify` for its shell from the Scripts directory (`.sh` for bash, `.ps1` for PowerShell 7; always `.ps1` on Windows). If the Scripts directory is unreadable, it stops and reports.
+3. saves `task.md` (the verbatim task block) in the task directory, and copies `launch`, `poll`, and `verify` for its shell from the Scripts directory (`.sh` for bash, `.ps1` for PowerShell 7; always `.ps1` on Windows). If the Scripts directory is unreadable, it stops and reports;
+4. writes `verification.md`, the exact verification command and expected result for each Criterion, and runs every command on the baseline first. A new-behavior Criterion that already passes there means the command proves nothing and must be fixed. The commands stay fixed afterwards; any change is recorded with its reason.
 
-Each round, the Master writes the Worker Prompt to `logs/round-<N>-prompt.md`, starts the Worker in the background with the copied `launch`, waits for it with `poll`, then inspects the changes, verifies every Criterion, and commits accepted changes as a checkpoint.
+Each round, the Master writes the Worker Prompt to `logs/round-<N>-prompt.md`, starts the Worker in the background with the copied `launch`, waits for it with `poll`, then inspects the changes, runs every command in `verification.md`, and commits accepted changes as a checkpoint.
 
 **Do not edit the workspace while it runs.** The Master would treat your edits as Worker changes.
 
@@ -81,6 +82,7 @@ Monitor progress with:
 
 * `git log --oneline`: a checkpoint commit for each round that left in-scope changes without regressing a passed Criterion, then a final commit once every Criterion passes;
 * `.git/goal-driven/<task-name>/state.md`: passed and unmet Criteria, failed approaches;
+* `.git/goal-driven/<task-name>/verification.md`: how each Criterion is verified, and its result on the baseline;
 * `.git/goal-driven/<task-name>/logs/`: full Worker and verification output.
 
 ### 4. Interruptions and resume
@@ -93,11 +95,11 @@ While fixing the blocker, do not commit, reset, or switch branches, and leave no
 
 ### 5. Review in a new conversation
 
-After `SUCCESS: ALL CRITERIA MET`, open a **new** conversation in an agent that can read the repository and run `git` (for example, Cursor), paste `Criteria Task Reviewer.md`, and give it the branch `goal-driven/<task-name>`. The reviewer reads `task.md` and `state.md` from the task directory and runs the diff itself, without modifying anything.
+After `SUCCESS: ALL CRITERIA MET`, open a **new** conversation in an agent that can read the repository and run commands (for example, Cursor), paste `Criteria Task Reviewer.md`, and give it the branch `goal-driven/<task-name>`. The reviewer clones the branch into a temporary directory, works out from `task.md` how to prove each Criterion, and runs those checks there; only then does it compare with the Master's `verification.md` and `state.md`. Your repository is not modified, and files the Master forgot to commit show up as missing.
 
-A separate reviewer prompt and conversation keep the review independent of the design discussion and save the design conversation's context. Using a different model than the designer reduces shared blind spots. If the reviewer has no repository access, provide the task block, `git diff <baseline>..goal-driven/<task-name>` (baseline HEAD from `state.md`), and `state.md` yourself; for a large diff, send `git diff --stat` first, then files on request.
+A separate reviewer prompt and conversation keep the review independent of the design discussion and save the design conversation's context. Using a different model than the designer reduces shared blind spots. If the reviewer has no repository access, provide the task block, `git diff <baseline>..goal-driven/<task-name>` (baseline HEAD from `state.md`), `verification.md`, and `state.md` yourself; for a large diff, send `git diff --stat` first, then files on request. It cannot run anything then, so the verdict is at best `INCOMPLETE`.
 
-The review outputs `VERDICT: PASS | FAIL` and findings labeled `[UNMET]`, `[NEW REQUIREMENT]`, or `[SUGGESTION]`. Suggestions are subjective; decide yourself.
+The review outputs `VERDICT: PASS | FAIL | INCOMPLETE` and findings labeled `[UNMET]`, `[UNVERIFIED]` (could not be run, for example because hardware is missing), `[NEW REQUIREMENT]`, or `[SUGGESTION]`. `INCOMPLETE` means nothing is known to be unmet, but some Criteria were not run; check those yourself before merging. Suggestions are subjective; decide yourself.
 
 ### 6. Follow-up task
 
@@ -175,6 +177,7 @@ Worker report: the last `{"type":"result"}` line; `is_error`, `subtype` and `res
 ├── <baseline>      # HEAD, stash list, status, diff, original branch (named by the Master)
 ├── task.md         # verbatim task block
 ├── state.md        # goal, status, checkpoints, Criteria, failed approaches
+├── verification.md # verification command, expected result, and baseline result per Criterion
 ├── launch.* poll.* verify.*  # copied from scripts/ for the Master's shell (.sh or .ps1)
 └── logs/
     ├── round-<N>-prompt.md     # this round's Worker Prompt

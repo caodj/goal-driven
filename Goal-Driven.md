@@ -43,7 +43,7 @@ Before the first worker:
 
 If the current branch is `goal-driven/<name>` and its task directory's `state.md` has the same `goal` with `status` `active` or `stopped`, resume that task, skipping baseline recording and branch creation:
 
-1. re-read its `state.md`;
+1. re-read its `state.md` and `verification.md`; complete an unfinished Verification Plan before dispatching;
 2. confirm HEAD matches `last_checkpoint` (otherwise set `status: stopped`, stop, and report);
 3. confirm no Worker from the previous session is still running (`running_worker`, polled as in §3); wait for it to exit or terminate it;
 4. treat non-baseline changes since `last_checkpoint` as a finished round: inspect, verify, and checkpoint them as in §5 before dispatching;
@@ -101,7 +101,31 @@ The Master may expand `candidate_paths` when the task requires it; record the re
 
 A new Goal always gets a new task directory; never reuse another task's state.
 
-After context loss, locate the task directory from `git branch --show-current`, then restore state from its `state.md` and repository evidence, never from memory or worker reports.
+After context loss, locate the task directory from `git branch --show-current`, then restore state from its `state.md`, `verification.md`, and repository evidence, never from memory or worker reports.
+
+### Verification Plan
+
+Before the first Worker, write `verification.md` in the task directory. For each Criterion record:
+
+```text
+criterion
+label
+command
+expected
+baseline_result
+```
+
+The commands together must prove the whole Criterion, not a sample of it. Put any check script you need in the task directory, not in the repository.
+
+Run every command on the baseline through the verify script (§5) as round 0, and record the result:
+
+* A Criterion that requires new behavior must fail, and because that behavior is missing, not because the command itself is broken. If it passes, the command proves nothing: fix it.
+* A Criterion that preserves existing behavior should pass. If it fails, record the pre-existing failures as evidence; the Criterion is unmet.
+* If a Criterion cannot be verified in the available environment, stop and report now (§3 rule 5).
+
+Afterwards, confirm that `git status --short` still matches the baseline.
+
+Later, change a command only when it does not match its Criterion's text, never because a Worker's result fails it. Record the old command, the new command, and the reason in `verification.md`.
 
 ---
 
@@ -281,7 +305,7 @@ Reject unjustified:
 * changed fixtures merely to accept wrong output;
 * disabled warnings, lint, sanitizers, or checks.
 
-Then independently run the verification for every Criterion, including those already marked `PASS`. Move any regressed Criterion back to `unmet_criteria`. Run each verification command from the repository root through the copied verify script; it writes the full output to `logs/round-<N>-verify-<label>.log` in the task directory and prints only the exit code, line count, log path, and the last lines:
+Then independently run every command in `verification.md`, including those of Criteria already marked `PASS`. Move any regressed Criterion back to `unmet_criteria`. Run each verification command from the repository root through the copied verify script; it writes the full output to `logs/round-<N>-verify-<label>.log` in the task directory and prints only the exit code, line count, log path, and the last lines:
 
 ```text
 bash .git/goal-driven/<task>/verify.sh <N> <label> '<command>' [tail-lines]
