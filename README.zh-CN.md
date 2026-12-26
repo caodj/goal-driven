@@ -72,7 +72,7 @@ Criteria for success: [[[[[ ... ]]]]]
 1. 确认工作区是干净的；
 2. 新建分支 `goal-driven/<任务名>` 和任务目录 `.git/goal-driven/<任务名>/`，把起点提交记为基线；
 3. 在任务目录里保存 `task.md`（两段文本原文），并按自己的 shell 从 Scripts 目录复制 `launch`、`poll` 和 `verify`（bash 用 `.sh`，PowerShell 7 用 `.ps1`；Windows 上一律用 `.ps1`）。读不到 Scripts 目录时，它会停下报告；
-4. 写好 `verification.md`，为每条 Criterion 定下具体的验证命令和预期结果，并先在基线上全部跑一遍。要求新行为的 Criterion 如果在基线上就通过，说明这条命令证明不了什么，必须修正。之后命令固定不变，确需修改时要记下原因。
+4. 写好 `verification.md`，为每条 Criterion 定下具体的验证命令（只能靠阅读判断的，写明看什么）和预期结果，并先在基线上全部跑一遍。要求新行为的 Criterion 如果在基线上就通过，说明这条命令证明不了什么，必须修正。之后命令固定不变，确需修改时要记下原因。
 
 之后每一轮，Master 把 Worker Prompt 写入 `logs/round-<N>-prompt.md`，用复制来的 `launch` 在后台启动 Worker，用 `poll` 等它结束，再检查改动、运行 `verification.md` 里的每条命令，合格的改动提交为检查点。
 

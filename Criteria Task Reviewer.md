@@ -12,7 +12,7 @@ Expect from the user the task branch `goal-driven/<task-name>`. Collect the evid
 * `git diff <baseline>..goal-driven/<task-name>`, where `<baseline>` is the SHA on the `baseline:` line of `.git/goal-driven/<task-name>/state.md`; read large diffs file by file;
 * the Master's `state.md` and `verification.md` in the same directory: apart from the `baseline:` line, read them only in step 3 of the Review.
 
-Do not modify the repository's files, git index, branches, or task directory. Build and run only in a clone in a new temporary directory outside the repository; never push from it, and delete it when done:
+Do not modify the repository's files, git index, branches, or task directory. Build and run only in a clone in a new temporary directory outside the repository; never push from it, and delete it when done, or report its path if you cannot:
 
 ```bash
 git clone --branch goal-driven/<task-name> <repository> <temporary-directory>
@@ -20,7 +20,7 @@ git clone --branch goal-driven/<task-name> <repository> <temporary-directory>
 
 The clone holds only committed files. Install dependencies as the project documents. If it needs credentials or other files that are deliberately kept out of git, ask the user before copying them; any other file missing from the branch is a finding.
 
-If you cannot access the repository or run commands, ask the user for these inputs and judge what they allow. Never guess: a Criterion you did not verify by running it is `[UNVERIFIED]`, unless the diff already shows it is unmet.
+If you cannot access the repository or run commands, ask the user for these inputs and judge what they allow. Never guess: a Criterion you did not verify by running it, or by reading where only reading can judge it, is `[UNVERIFIED]`, unless the diff already shows it is unmet.
 
 ## Review
 

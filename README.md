@@ -72,7 +72,7 @@ Start the Master session at the target project's repository root, make sure it h
 1. checks that the workspace is clean;
 2. creates branch `goal-driven/<task-name>` and task directory `.git/goal-driven/<task-name>/`, recording the starting commit as the baseline;
 3. saves `task.md` (the verbatim task block) in the task directory, and copies `launch`, `poll`, and `verify` for its shell from the Scripts directory (`.sh` for bash, `.ps1` for PowerShell 7; always `.ps1` on Windows). If the Scripts directory is unreadable, it stops and reports;
-4. writes `verification.md`, the exact verification command and expected result for each Criterion, and runs every command on the baseline first. A new-behavior Criterion that already passes there means the command proves nothing and must be fixed. The commands stay fixed afterwards; any change is recorded with its reason.
+4. writes `verification.md`, the exact verification command (or, where only reading can judge it, what to read) and expected result for each Criterion, and runs every command on the baseline first. A new-behavior Criterion that already passes there means the command proves nothing and must be fixed. The commands stay fixed afterwards; any change is recorded with its reason.
 
 Each round, the Master writes the Worker Prompt to `logs/round-<N>-prompt.md`, starts the Worker in the background with the copied `launch`, waits for it with `poll`, then inspects the changes, runs every command in `verification.md`, and commits accepted changes as a checkpoint.
 

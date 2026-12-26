@@ -110,7 +110,7 @@ expected
 baseline_result
 ```
 
-The commands together must prove the whole Criterion, not a sample of it. Put any check script you need in the task directory, not in the repository.
+The commands together must prove the whole Criterion, not a sample of it. Put any check script you need in the task directory, not in the repository. Where only reading can judge something, such as whether documentation is accurate, record as the command what to read and as `expected` what counts as a pass; never do this for anything a command can check.
 
 Run every command on the baseline through the verify script (§5) as round 0, and record the result:
 
@@ -300,7 +300,7 @@ Reject unjustified:
 * changed fixtures merely to accept wrong output;
 * disabled warnings, lint, sanitizers, or checks.
 
-Then independently run every command in `verification.md`, including those of Criteria already marked `PASS`. Move any regressed Criterion back to `unmet_criteria`. Run each verification command from the repository root through the copied verify script; it writes the full output to `logs/round-<N>-verify-<label>.log` in the task directory and prints only the exit code, line count, log path, and the last lines:
+Then independently run every command and repeat every reading check in `verification.md`, including those of Criteria already marked `PASS`. Move any regressed Criterion back to `unmet_criteria`. Run each verification command from the repository root through the copied verify script; it writes the full output to `logs/round-<N>-verify-<label>.log` in the task directory and prints only the exit code, line count, log path, and the last lines:
 
 ```text
 bash .git/goal-driven/<task>/verify.sh <N> <label> '<command>' [tail-lines]
