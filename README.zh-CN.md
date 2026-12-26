@@ -61,7 +61,7 @@ Criteria for success: [[[[[ ... ]]]]]
 ### 2. 准备
 
 * 切到要作为起点的分支，通常是 `main`。
-* 可以有未提交的修改，Master 会把它们作为基线保护起来；但先提交或清理掉更省心。
+* 工作区必须干净，即 `git status --short` 没有任何输出。先提交你的修改；不想进 git 的本地文件写进 `.gitignore` 或 `.git/info/exclude`。否则 Master 会停下，请你先处理。
 
 ### 3. 运行 Master
 
@@ -69,29 +69,29 @@ Criteria for success: [[[[[ ... ]]]]]
 
 在目标项目的仓库根目录启动 Master 会话，确认它已加载 `Goal-Driven.md`，然后把两段文本发给它。派第一个 Worker 之前，它会：
 
-1. 记录基线：HEAD、stash 列表、status、diff、原始分支；
-2. 新建分支 `goal-driven/<任务名>` 和任务目录 `.git/goal-driven/<任务名>/`；
+1. 确认工作区是干净的；
+2. 新建分支 `goal-driven/<任务名>` 和任务目录 `.git/goal-driven/<任务名>/`，把起点提交记为基线；
 3. 在任务目录里保存 `task.md`（两段文本原文），并按自己的 shell 从 Scripts 目录复制 `launch`、`poll` 和 `verify`（bash 用 `.sh`，PowerShell 7 用 `.ps1`；Windows 上一律用 `.ps1`）。读不到 Scripts 目录时，它会停下报告；
 4. 写好 `verification.md`，为每条 Criterion 定下具体的验证命令和预期结果，并先在基线上全部跑一遍。要求新行为的 Criterion 如果在基线上就通过，说明这条命令证明不了什么，必须修正。之后命令固定不变，确需修改时要记下原因。
 
 之后每一轮，Master 把 Worker Prompt 写入 `logs/round-<N>-prompt.md`，用复制来的 `launch` 在后台启动 Worker，用 `poll` 等它结束，再检查改动、运行 `verification.md` 里的每条命令，合格的改动提交为检查点。
 
-**运行期间不要修改工作区。** Master 会把你的改动当成 Worker 的改动处理。
+**运行期间不要修改工作区。** Master 会把你的改动当成 Worker 的改动，可能提交，也可能丢弃。
 
 查看进度：
 
-* `git log --oneline`：某一轮留下了范围内的改动、且没有让已通过的 Criterion 退化时，会有一个检查点提交；所有 Criteria 通过后还有一个最终提交；
+* `git log --oneline`：某一轮留下了范围内的改动、且没有让已通过的 Criterion 退化时，会有一个检查点提交；
 * `.git/goal-driven/<任务名>/state.md`：已通过和未通过的 Criteria、失败过的方案；
 * `.git/goal-driven/<任务名>/verification.md`：每条 Criterion 怎么验证，以及在基线上的结果；
 * `.git/goal-driven/<任务名>/logs/`：每轮 Worker 和验证的完整输出。
 
 ### 4. 中断与恢复
 
-Master 只会因为 Worker 无法解决的外部阻塞而停下：Worker 命令或 Scripts 目录不可用、基线修改有丢失风险、某条 Criterion 在当前环境无法验证。没有进展不算停下的理由，Master 会换个方法继续。
+Master 只会因为 Worker 无法解决的外部阻塞而停下：开工时工作区不干净、Worker 命令或 Scripts 目录不可用、Worker 改动了 HEAD 或 stash、某条 Criterion 在当前环境无法验证。没有进展不算停下的理由，Master 会换个方法继续。
 
 处理完阻塞后，或者 Master 会话意外断开后：停在该任务的 `goal-driven/<任务名>` 分支上，新开 Master 会话，发送**一字不差**的两段文本。Master 会从最后一个检查点接着跑。Master 因额度用完而停掉也按这个方法恢复：它会先确认上一个会话留下的 Worker 已不在运行，再检查、验证未完成那一轮的改动，然后才派下一个 Worker。想换一个 Worker 接着跑，先改好 `Worker command` 和 `Worker report` 两行，恢复后的 Master 会用新的设置。
 
-处理阻塞期间，不要在分支上提交、重置或切换分支，也不要在工作区留下改动：恢复时如果 HEAD 不是最后一个检查点，Master 会直接停下；未提交的非基线改动会被当成未完成那一轮 Worker 的改动处理。
+处理阻塞期间，不要在分支上提交、重置或切换分支，也不要在工作区留下改动：恢复时如果 HEAD 不是最后一个检查点，Master 会直接停下；未提交的改动会被当成未完成那一轮 Worker 的改动处理，可能被丢弃。
 
 ### 5. 新开对话审核
 
@@ -121,8 +121,6 @@ git branch -D goal-driven/<任务名>    # 这一串里的每个分支
 ```
 
 `.git/goal-driven/` 下的任务目录不会自动删除，不再需要时手动删掉。
-
-如果任务开始前留下的未提交修改，和任务改的是同一个文件，`git switch main` 可能会被拒绝，需要先处理掉那部分修改。
 
 ## Worker 示例
 
@@ -174,9 +172,8 @@ Worker report: the last `{"type":"result"}` line; `is_error`, `subtype` and `res
 
 ```text
 .git/goal-driven/<任务名>/
-├── <baseline>      # HEAD、stash 列表、status、diff、原始分支（文件名由 Master 决定）
 ├── task.md         # 一字不差的任务两段文本
-├── state.md        # 目标、状态、检查点、Criteria、失败过的方案
+├── state.md        # 目标、状态、基线、检查点、Criteria、失败过的方案
 ├── verification.md # 每条 Criterion 的验证命令、预期结果和基线结果
 ├── launch.* poll.* verify.*  # 按 Master 的 shell 从 scripts/ 复制的脚本（.sh 或 .ps1）
 └── logs/

@@ -61,7 +61,7 @@ Review the Criteria carefully. The Master runs until every Criterion passes, so 
 ### 2. Prepare
 
 * Check out the branch to start from, usually `main`.
-* Uncommitted changes are allowed and protected as the baseline, but committing or cleaning them first is simpler.
+* The workspace must be clean: `git status --short` prints nothing. Commit your changes first, and add local files that should stay out of git to `.gitignore` or `.git/info/exclude`. Otherwise the Master stops and asks you to.
 
 ### 3. Run the Master
 
@@ -69,29 +69,29 @@ You do not hand the scripts to the Master in the message. The Master finds them 
 
 Start the Master session at the target project's repository root, make sure it has `Goal-Driven.md` loaded, and send it the task block. Before the first Worker, it:
 
-1. records the baseline: HEAD, stash list, status, diff, original branch;
-2. creates branch `goal-driven/<task-name>` and task directory `.git/goal-driven/<task-name>/`;
+1. checks that the workspace is clean;
+2. creates branch `goal-driven/<task-name>` and task directory `.git/goal-driven/<task-name>/`, recording the starting commit as the baseline;
 3. saves `task.md` (the verbatim task block) in the task directory, and copies `launch`, `poll`, and `verify` for its shell from the Scripts directory (`.sh` for bash, `.ps1` for PowerShell 7; always `.ps1` on Windows). If the Scripts directory is unreadable, it stops and reports;
 4. writes `verification.md`, the exact verification command and expected result for each Criterion, and runs every command on the baseline first. A new-behavior Criterion that already passes there means the command proves nothing and must be fixed. The commands stay fixed afterwards; any change is recorded with its reason.
 
 Each round, the Master writes the Worker Prompt to `logs/round-<N>-prompt.md`, starts the Worker in the background with the copied `launch`, waits for it with `poll`, then inspects the changes, runs every command in `verification.md`, and commits accepted changes as a checkpoint.
 
-**Do not edit the workspace while it runs.** The Master would treat your edits as Worker changes.
+**Do not edit the workspace while it runs.** The Master would treat your edits as Worker changes and may commit or discard them.
 
 Monitor progress with:
 
-* `git log --oneline`: a checkpoint commit for each round that left in-scope changes without regressing a passed Criterion, then a final commit once every Criterion passes;
+* `git log --oneline`: a checkpoint commit for each round that left in-scope changes without regressing a passed Criterion;
 * `.git/goal-driven/<task-name>/state.md`: passed and unmet Criteria, failed approaches;
 * `.git/goal-driven/<task-name>/verification.md`: how each Criterion is verified, and its result on the baseline;
 * `.git/goal-driven/<task-name>/logs/`: full Worker and verification output.
 
 ### 4. Interruptions and resume
 
-The Master stops only on blockers no Worker round can fix: the Worker command or the Scripts directory is unavailable, baseline changes are at risk, or a Criterion cannot be verified in the environment. Lack of progress is not a stop reason; the Master changes approach instead.
+The Master stops only on blockers no Worker round can fix: the workspace is not clean at the start, the Worker command or the Scripts directory is unavailable, a Worker changed HEAD or the stash, or a Criterion cannot be verified in the environment. Lack of progress is not a stop reason; the Master changes approach instead.
 
 To resume after fixing the blocker, or after the Master session ends unexpectedly: stay on the task's `goal-driven/<task-name>` branch, start a new Master session, and send the **identical** task block. The Master continues from the last checkpoint. This also covers the Master stopping on a usage limit: it first makes sure no Worker from the previous session is still running, then inspects and verifies any unfinished round's changes before dispatching the next Worker. To continue with a different Worker, change the `Worker command` and `Worker report` lines first; the resumed Master uses them.
 
-While fixing the blocker, do not commit, reset, or switch branches, and leave no edits in the workspace: on resume the Master stops if HEAD is not the last checkpoint, and treats any uncommitted non-baseline change as an unfinished Worker round.
+While fixing the blocker, do not commit, reset, or switch branches, and leave no edits in the workspace: on resume the Master stops if HEAD is not the last checkpoint, and treats any uncommitted change as an unfinished Worker round, which it may discard.
 
 ### 5. Review in a new conversation
 
@@ -121,8 +121,6 @@ git branch -D goal-driven/<task-name>    # each branch in the chain
 ```
 
 Task directories under `.git/goal-driven/` are never deleted automatically; remove them when no longer needed.
-
-If a baseline uncommitted change touches a file the task also changed, `git switch main` may refuse; resolve that change first.
 
 ## Worker examples
 
@@ -174,9 +172,8 @@ Worker report: the last `{"type":"result"}` line; `is_error`, `subtype` and `res
 
 ```text
 .git/goal-driven/<task-name>/
-├── <baseline>      # HEAD, stash list, status, diff, original branch (named by the Master)
 ├── task.md         # verbatim task block
-├── state.md        # goal, status, checkpoints, Criteria, failed approaches
+├── state.md        # goal, status, baseline, checkpoints, Criteria, failed approaches
 ├── verification.md # verification command, expected result, and baseline result per Criterion
 ├── launch.* poll.* verify.*  # copied from scripts/ for the Master's shell (.sh or .ps1)
 └── logs/

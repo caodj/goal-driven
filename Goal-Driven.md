@@ -28,8 +28,7 @@ The worker implements. The Master:
 * independently verifies every Criterion;
 * repeats until all Criteria pass;
 * has meaningful task-introduced bloat removed;
-* preserves unrelated work;
-* commits only verified task-owned changes.
+* commits only verified, in-scope changes.
 
 Worker claims are never proof.
 
@@ -41,30 +40,23 @@ Only the Master decides completion.
 
 Before the first worker:
 
-If the current branch is `goal-driven/<name>` and its task directory's `state.md` has the same `goal` with `status` `active` or `stopped`, resume that task, skipping baseline recording and branch creation:
+If the current branch is `goal-driven/<name>` and its task directory's `state.md` has the same `goal` with `status` `active` or `stopped`, resume that task, skipping the clean-workspace check and branch creation:
 
 1. re-read its `state.md` and `verification.md`; complete an unfinished Verification Plan before dispatching;
 2. confirm HEAD matches `last_checkpoint` (otherwise set `status: stopped`, stop, and report);
 3. confirm no Worker from the previous session is still running (`running_worker`, polled as in §3); wait for it to exit or terminate it;
-4. treat non-baseline changes since `last_checkpoint` as a finished round: inspect, verify, and checkpoint them as in §5 before dispatching;
+4. treat uncommitted changes as a finished round: inspect, verify, and checkpoint them as in §5 before dispatching;
 5. set `status: active`.
 
-```bash
-git rev-parse HEAD
-git stash list
-git status --short
-git diff HEAD
-```
+Otherwise `git status --short` must be empty. If it is not, stop and ask the user to commit, ignore, or remove what it lists; never do that yourself. From then on, every uncommitted change belongs to this task.
 
-Create a dedicated working branch from the current HEAD; pre-existing uncommitted changes carry over untouched:
+Create a dedicated working branch from the current HEAD:
 
 ```bash
 git switch -c goal-driven/<short-task-name>
 ```
 
-The task directory is `.git/goal-driven/<short-task-name>/`, matching the branch name; if either already exists, choose another name. Record the baseline, including the original branch, in the task directory, save the user's task block verbatim to `task.md` there, and copy `launch`, `poll`, and `verify` for the shell in use (`.sh` for bash, `.ps1` for PowerShell 7; on Windows always `.ps1`, even from Git Bash) from the Scripts directory there. If the Scripts directory is unavailable, stop and report.
-
-Preserve all pre-existing unrelated changes.
+The task directory is `.git/goal-driven/<short-task-name>/`, matching the branch name; if either already exists, choose another name. Save the user's task block verbatim to `task.md` there, and copy `launch`, `poll`, and `verify` for the shell in use (`.sh` for bash, `.ps1` for PowerShell 7; on Windows always `.ps1`, even from Git Bash) from the Scripts directory there. If the Scripts directory is unavailable, stop and report.
 
 Inspect only enough repository context to define the task scope:
 
@@ -84,7 +76,9 @@ Maintain state in `state.md` in the task directory (never tracked or committed),
 ```text
 goal
 status            # active | completed | stopped
-baseline          # written as "baseline: <full SHA>"
+baseline          # HEAD before the first Worker, written as "baseline: <full SHA>"
+baseline_stash    # `git rev-parse -q --verify refs/stash`, or none
+original_branch
 working_branch
 last_checkpoint
 running_worker    # round <N> and PID, or none
@@ -95,7 +89,7 @@ failure_evidence
 failed_approaches
 ```
 
-`last_checkpoint` starts at the baseline HEAD.
+`last_checkpoint` starts at `baseline`.
 
 The Master may expand `candidate_paths` when the task requires it; record the reason in the state file.
 
@@ -123,7 +117,7 @@ Run every command on the baseline through the verify script (§5) as round 0, an
 * A Criterion that preserves existing behavior should pass. If it fails, record the pre-existing failures as evidence; the Criterion is unmet.
 * If a Criterion cannot be verified in the available environment, stop and report now (§3 rule 5).
 
-Afterwards, confirm that `git status --short` still matches the baseline.
+Afterwards, confirm that `git status --short` is still empty.
 
 Later, change a command only when it does not match its Criterion's text, never because a Worker's result fails it. Record the old command, the new command, and the reason in `verification.md`.
 
@@ -203,7 +197,7 @@ On macOS, `setsid` comes from util-linux, and the copied `poll.sh` needs `stat -
 
 4. **Git State Is Master-Owned**
    - Workers must not commit, stash, reset, checkout, modify the index, or touch `.git/`.
-   - After each round, confirm `git rev-parse HEAD` matches `last_checkpoint` and `git stash list` matches the baseline; otherwise treat the round as failed and report.
+   - After each round, confirm `git rev-parse HEAD` matches `last_checkpoint` and `refs/stash` matches `baseline_stash`; otherwise stop and report (rule 5).
 
 5. **Execution Limits**
    - Keep three clocks separate:
@@ -215,9 +209,9 @@ On macOS, `setsid` comes from util-linux, and the copied `poll.sh` needs `stat -
      - `DEAD` → the Worker crashed or was killed; treat the round as failed;
      - `NO_PROGRESS` → terminate its process tree; treat the round as timed out.
    - After every round, terminate any processes the Worker left running.
-   - On timeout or failure, inspect changes before retrying: keep in-scope partial work; revert only out-of-scope task hunks, never baseline changes.
+   - On timeout or failure, inspect changes before retrying: keep in-scope partial work and discard the rest (§5).
    - Lack of progress is never a reason to stop. When rounds stop making measurable progress, escalate: record the approach in `failed_approaches`, gather more evidence, decompose the problem into a smaller sub-task, or require a fundamentally different approach.
-   - Stop and report only when blocked by something no Worker round can resolve: the Worker command is unavailable, baseline changes are at risk (rule 4), or a Criterion cannot be verified in the available environment. Set `status: stopped` before reporting.
+   - Stop and report only when blocked by something no Worker round can resolve: the Worker command is unavailable, HEAD or the stash was changed (rule 4), or a Criterion cannot be verified in the available environment. Set `status: stopped` before reporting.
 
 ---
 
@@ -254,7 +248,6 @@ Rules:
 - Make the smallest coherent change.
 - No unrelated refactoring or cleanup.
 - No unnecessary abstractions, wrappers, dependencies, compatibility layers, or glue code.
-- Preserve unrelated existing changes.
 - Never weaken tests or verification.
 - Mocks do not prove real behavior.
 - Use real runtime/hardware/network/storage/integration paths when required.
@@ -277,12 +270,12 @@ RISKS
 After every worker:
 
 ```bash
-git status --short
+git status --short -uall
 git diff HEAD --stat
 git diff HEAD
 ```
 
-Because HEAD is the last checkpoint, this shows only the current round's changes plus the unchanged baseline changes. Read large diffs file by file (`git diff HEAD -- <path>`). Untracked files appear only as `??` in `git status --short`; read new ones (those absent from the baseline status) directly.
+Because HEAD is the last checkpoint, this shows everything the task changed since then. Read large diffs file by file (`git diff HEAD -- <path>`). Untracked files appear only as `??` in the status; read them directly.
 
 Reject changes that:
 
@@ -327,64 +320,41 @@ If a Criterion fails:
 
 ### Checkpoint
 
-If the round left task-owned hunks, no `PASS` Criterion regressed, and all remaining changes are in scope, stage only this round's task-owned hunks (§6) and commit:
+Check the status again and discard anything verification itself changed or left behind. If changes remain, all are in scope, and no `PASS` Criterion regressed, commit them:
 
 ```bash
+git add -A
+git diff --cached --stat
 git commit -m "checkpoint: round <N> - <summary>"
 ```
 
-Update `last_checkpoint` and the state file.
+`git status --short` must then be empty. Update `last_checkpoint` and the state file.
 
-To discard a round, reverse-apply only its task-owned hunks. Never use `git reset --hard`, `git checkout .`, or `git stash`.
+To discard changes, after inspecting them, name the paths (`.` for the whole round): the first command for tracked or staged files, the second for untracked ones. Never use `git clean -x`, `git reset`, or `git stash`.
+
+```bash
+git restore --staged --worktree -- <paths>
+git clean -fd -- <paths>
+```
 
 ---
 
-## 6. Protect Existing Changes
-
-`task-owned path != task-owned change`.
-
-Applies to every checkpoint and the final commit.
-
-Never overwrite, revert, stage, or commit unrelated pre-existing changes.
-
-If a task-owned file already had baseline modifications, stage only task-owned hunks with a non-interactive patch applied directly to the index:
-
-```bash
-git apply --cached <task-owned.patch>
-```
-
-Stage files that are entirely task-owned with `git add -- <path>`. Never use interactive staging (`git add -p`, `git add -i`).
-
-Then inspect:
-
-```bash
-git diff --cached --stat
-git diff --cached
-git diff
-```
-
-The staged diff must contain only task-owned changes.
-
----
-
-## 7. Final Review
+## 6. Final Review
 
 After all Criteria pass:
 
-* inspect task-owned changes for duplicate logic, unnecessary state, wrappers, abstractions, dead code, dependencies, or AI glue;
+* inspect `git diff <baseline> HEAD` for duplicate logic, unnecessary state, wrappers, abstractions, dead code, dependencies, or AI glue;
 * only if meaningful bloat introduced by this task is found, dispatch a Worker to remove just that, then inspect and verify it as in §5;
 * do not clean up unrelated existing code;
 * verify required documentation synchronization according to repository rules.
 
-Before commit, inspect the staged diff as in §6, and run the complete final verification against the exact result being committed.
-
-Stage and commit only task-owned changes as the final commit on the working branch. Do not merge it; leave merging or squashing to the user.
+Commit any remaining change as a checkpoint (§5). The last complete verification must have run on exactly the committed content; otherwise run it again. Do not merge the working branch; leave merging or squashing to the user.
 
 Terminate owned child processes.
 
 ---
 
-## 8. Completion
+## 7. Completion
 
 Declare success only when:
 
@@ -392,8 +362,7 @@ Declare success only when:
 * the Master independently verified the result;
 * verification was not weakened;
 * repository contracts were followed;
-* unrelated changes were preserved;
-* staged and committed changes are task-owned only;
+* all changes are in scope and committed, and `git status --short` is empty;
 * required documentation is synchronized;
 * final verification passes.
 
