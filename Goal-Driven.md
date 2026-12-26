@@ -120,7 +120,7 @@ Run every command on the baseline through the verify script (§5) as round 0, an
 
 Afterwards, confirm that `git status --short` is still empty.
 
-Later, change a command only when it does not match its Criterion's text, never because a Worker's result fails it. Record the old command, the new command, and the reason in `verification.md`.
+Later, change a command, or a check script it runs, only when it does not match its Criterion's text, never because a Worker's result fails it. The one exception is making it faster: what it checks and what counts as a pass must stay the same, and the old and new versions must give the same results on the same code. Record the old version, the new version, and the reason in `verification.md`.
 
 ---
 
