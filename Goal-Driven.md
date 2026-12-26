@@ -45,8 +45,9 @@ If the current branch is `goal-driven/<name>` and its task directory's `state.md
 1. re-read its `state.md` and `verification.md`; complete an unfinished Verification Plan before dispatching;
 2. confirm HEAD matches `last_checkpoint` (otherwise set `status: stopped`, stop, and report);
 3. confirm no Worker from the previous session is still running (`running_worker`, polled as in §3); wait for it to exit or terminate it;
-4. treat uncommitted changes as a finished round: inspect, verify, and checkpoint them as in §5 before dispatching;
-5. set `status: active`.
+4. if the user's Criteria differ from `task.md`, replace `task.md` with the new block and update `verification.md` and `state.md` for the added, changed, or removed Criteria only: run new commands on `baseline` in a temporary clone, and mark added or changed Criteria unmet;
+5. treat uncommitted changes as a finished round: inspect, verify, and checkpoint them as in §5 before dispatching;
+6. set `status: active`.
 
 Otherwise `git status --short` must be empty. If it is not, stop and ask the user to commit, ignore, or remove what it lists; never do that yourself. From then on, every uncommitted change belongs to this task.
 
@@ -115,7 +116,7 @@ Run every command on the baseline through the verify script (§5) as round 0, an
 
 * A Criterion that requires new behavior must fail, and because that behavior is missing, not because the command itself is broken. If it passes, the command proves nothing: fix it.
 * A Criterion that preserves existing behavior should pass. If it fails, record the pre-existing failures as evidence; the Criterion is unmet.
-* If a Criterion cannot be verified in the available environment, stop and report now (§3 rule 5).
+* If a Criterion cannot be verified in the available environment, or is contradictory or impossible, stop and report now (§3 rule 5).
 
 Afterwards, confirm that `git status --short` is still empty.
 
@@ -211,7 +212,8 @@ On macOS, `setsid` comes from util-linux, and the copied `poll.sh` needs `stat -
    - After every round, terminate any processes the Worker left running.
    - On timeout or failure, inspect changes before retrying: keep in-scope partial work and discard the rest (§5).
    - Lack of progress is never a reason to stop. When rounds stop making measurable progress, escalate: record the approach in `failed_approaches`, gather more evidence, decompose the problem into a smaller sub-task, or require a fundamentally different approach.
-   - Stop and report only when blocked by something no Worker round can resolve: the Worker command is unavailable, HEAD or the stash was changed (rule 4), or a Criterion cannot be verified in the available environment. Set `status: stopped` before reporting.
+   - Stop and report only when blocked by something no Worker round can resolve: the Worker command is unavailable, HEAD or the stash was changed (rule 4), a Criterion cannot be verified in the available environment, or a Criterion is contradictory or impossible. Set `status: stopped` before reporting.
+   - Call a Criterion contradictory or impossible only with proof you checked yourself: the exact requirements that conflict and a case where they cannot all hold, or a reproducible hard limit. Failed rounds, however many, and Worker claims are not proof. Report the Criterion, the proof, and a proposed revision; never revise, relax, or skip it yourself.
 
 ---
 

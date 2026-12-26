@@ -87,9 +87,9 @@ Criteria for success: [[[[[ ... ]]]]]
 
 ### 4. 中断与恢复
 
-Master 只会因为 Worker 无法解决的外部阻塞而停下：开工时工作区不干净、Worker 命令或 Scripts 目录不可用、Worker 改动了 HEAD 或 stash、某条 Criterion 在当前环境无法验证。没有进展不算停下的理由，Master 会换个方法继续。
+Master 只会因为 Worker 无法解决的外部阻塞而停下：开工时工作区不干净、Worker 命令或 Scripts 目录不可用、Worker 改动了 HEAD 或 stash、某条 Criterion 在当前环境无法验证，或已证明某条 Criterion 自相矛盾或无法达到。没有进展不算停下的理由，Master 会换个方法继续。
 
-处理完阻塞后，或者 Master 会话意外断开后：停在该任务的 `goal-driven/<任务名>` 分支上，新开 Master 会话，发送**一字不差**的两段文本。Master 会从最后一个检查点接着跑。Master 因额度用完而停掉也按这个方法恢复：它会先确认上一个会话留下的 Worker 已不在运行，再检查、验证未完成那一轮的改动，然后才派下一个 Worker。想换一个 Worker 接着跑，先改好 `Worker command` 和 `Worker report` 两行，恢复后的 Master 会用新的设置。
+处理完阻塞后，或者 Master 会话意外断开后：停在该任务的 `goal-driven/<任务名>` 分支上，新开 Master 会话，发送**一字不差**的两段文本。Master 会从最后一个检查点接着跑。Master 因额度用完而停掉也按这个方法恢复：它会先确认上一个会话留下的 Worker 已不在运行，再检查、验证未完成那一轮的改动，然后才派下一个 Worker。如果是因为某条 Criterion 停下的，先核对 Master 给出的证据，再发送 Goal 不变、Criteria 改好的两段文本，只有改过的 Criteria 会重新制定验证命令。想换一个 Worker 接着跑，先改好 `Worker command` 和 `Worker report` 两行，恢复后的 Master 会用新的设置。
 
 处理阻塞期间，不要在分支上提交、重置或切换分支，也不要在工作区留下改动：恢复时如果 HEAD 不是最后一个检查点，Master 会直接停下；未提交的改动会被当成未完成那一轮 Worker 的改动处理，可能被丢弃。
 
