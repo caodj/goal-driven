@@ -26,7 +26,7 @@ while (criteria not met)
 
 * The target project is a git repository.
 * The `Worker command` and `Worker report` lines at the top of `Goal-Driven.md` are set (see [Worker examples](#worker-examples)), and that Worker CLI is installed and works.
-* The Master's shell is bash (Linux/macOS) or PowerShell 7 (Windows). On macOS, `setsid` comes from util-linux, and `poll.sh` needs `stat -f %m` instead of `stat -c %Y`.
+* The Master's shell is bash (Linux/macOS) or PowerShell 7.4+ (Windows). On macOS, `setsid` comes from util-linux, and `poll.sh` needs `stat -f %m` instead of `stat -c %Y`.
 * The `Scripts directory` line at the top of `Goal-Driven.md` is set to the absolute path of this repository's `scripts/`, and the Master can read it.
 * The Master Agent has `Goal-Driven.md` loaded as its instructions.
 * With Codex as the Master, set `background_terminal_max_timeout = 3600000` in `~/.codex/config.toml`; otherwise each wait on a running command is capped at 5 minutes.
@@ -71,7 +71,7 @@ Start the Master session at the target project's repository root, make sure it h
 
 1. records the baseline: HEAD, stash list, status, diff, original branch;
 2. creates branch `goal-driven/<task-name>` and task directory `.git/goal-driven/<task-name>/`;
-3. saves `task.md` (the verbatim task block) in the task directory, and copies `launch`, `poll`, and `verify` for its shell from the Scripts directory (`.sh` for bash, `.ps1` for PowerShell 7). If the Scripts directory is unreadable, it stops and reports.
+3. saves `task.md` (the verbatim task block) in the task directory, and copies `launch`, `poll`, and `verify` for its shell from the Scripts directory (`.sh` for bash, `.ps1` for PowerShell 7; always `.ps1` on Windows). If the Scripts directory is unreadable, it stops and reports.
 
 Each round, the Master writes the Worker Prompt to `logs/round-<N>-prompt.md`, starts the Worker in the background with the copied `launch`, waits for it with `poll`, then inspects the changes, verifies every Criterion, and commits accepted changes as a checkpoint.
 

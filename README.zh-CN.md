@@ -26,7 +26,7 @@ while (criteria not met)
 
 * 目标项目是一个 git 仓库。
 * `Goal-Driven.md` 顶部的 `Worker command` 和 `Worker report` 两行已设置好（见 [Worker 示例](#worker-示例)），且对应的 Worker 命令行工具已安装并能正常运行。
-* Master 使用的 shell 是 bash（Linux/macOS）或 PowerShell 7（Windows）。macOS 上 `setsid` 需要从 util-linux 获取，`poll.sh` 里的 `stat -c %Y` 要换成 `stat -f %m`。
+* Master 使用的 shell 是 bash（Linux/macOS）或 PowerShell 7.4+（Windows）。macOS 上 `setsid` 需要从 util-linux 获取，`poll.sh` 里的 `stat -c %Y` 要换成 `stat -f %m`。
 * `Goal-Driven.md` 顶部的 `Scripts directory` 一行已改成本仓库 `scripts/` 的绝对路径，且 Master 能读取该目录。
 * Master Agent 已加载 `Goal-Driven.md` 作为指令。
 * Master 用 Codex 时，在 `~/.codex/config.toml` 里设置 `background_terminal_max_timeout = 3600000`；否则每次等待运行中的命令最多 5 分钟。
@@ -71,7 +71,7 @@ Criteria for success: [[[[[ ... ]]]]]
 
 1. 记录基线：HEAD、stash 列表、status、diff、原始分支；
 2. 新建分支 `goal-driven/<任务名>` 和任务目录 `.git/goal-driven/<任务名>/`；
-3. 在任务目录里保存 `task.md`（两段文本原文），并按自己的 shell 从 Scripts 目录复制 `launch`、`poll` 和 `verify`（bash 用 `.sh`，PowerShell 7 用 `.ps1`）。读不到 Scripts 目录时，它会停下报告。
+3. 在任务目录里保存 `task.md`（两段文本原文），并按自己的 shell 从 Scripts 目录复制 `launch`、`poll` 和 `verify`（bash 用 `.sh`，PowerShell 7 用 `.ps1`；Windows 上一律用 `.ps1`）。读不到 Scripts 目录时，它会停下报告。
 
 之后每一轮，Master 把 Worker Prompt 写入 `logs/round-<N>-prompt.md`，用复制来的 `launch` 在后台启动 Worker，用 `poll` 等它结束，再检查改动、验证每条 Criterion，合格的改动提交为检查点。
 

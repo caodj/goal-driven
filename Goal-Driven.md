@@ -53,7 +53,7 @@ If the current branch is `goal-driven/<name>` and its task directory's `state.md
 git rev-parse HEAD
 git stash list
 git status --short
-git diff
+git diff HEAD
 ```
 
 Create a dedicated working branch from the current HEAD; pre-existing uncommitted changes carry over untouched:
@@ -62,7 +62,7 @@ Create a dedicated working branch from the current HEAD; pre-existing uncommitte
 git switch -c goal-driven/<short-task-name>
 ```
 
-The task directory is `.git/goal-driven/<short-task-name>/`, matching the branch name; if either already exists, choose another name. Record the baseline, including the original branch, in the task directory, save the user's task block verbatim to `task.md` there, and copy `launch`, `poll`, and `verify` for the shell in use (`.sh` for bash, `.ps1` for PowerShell 7) from the Scripts directory there. If the Scripts directory is unavailable, stop and report.
+The task directory is `.git/goal-driven/<short-task-name>/`, matching the branch name; if either already exists, choose another name. Record the baseline, including the original branch, in the task directory, save the user's task block verbatim to `task.md` there, and copy `launch`, `poll`, and `verify` for the shell in use (`.sh` for bash, `.ps1` for PowerShell 7; on Windows always `.ps1`, even from Git Bash) from the Scripts directory there. If the Scripts directory is unavailable, stop and report.
 
 Preserve all pre-existing unrelated changes.
 
@@ -113,7 +113,7 @@ Locate the Worker's final report in its log as stated by Worker report.
 
 ### Detached Launch
 
-Write the Worker Prompt to `logs/round-<N>-prompt.md` in the task directory, then launch from the repository root. `<worker args>` is the Worker command; the script appends the prompt.
+Write the Worker Prompt to `logs/round-<N>-prompt.md` in the task directory, then launch from the repository root. `<worker args>` is the Worker command; the script appends the prompt as one argument, so on Windows keep it under 30,000 characters.
 
 ```text
 bash .git/goal-driven/<task>/launch.sh <N> <worker args>
@@ -154,7 +154,7 @@ Terminate the Worker's process tree:
 
 ```text
 bash: kill -TERM -- -"$(cat .git/goal-driven/<task>/logs/round-<N>-worker.pid)"
-pwsh: taskkill /T /F /PID (Get-Content .git/goal-driven/<task>/logs/round-<N>-worker.pid)
+pwsh -NoProfile -Command "taskkill /T /F /PID (Get-Content .git/goal-driven/<task>/logs/round-<N>-worker.pid)"
 ```
 
 On macOS, `setsid` comes from util-linux, and the copied `poll.sh` needs `stat -f %m` instead of `stat -c %Y`.
@@ -187,7 +187,7 @@ On macOS, `setsid` comes from util-linux, and the copied `poll.sh` needs `stat -
      - progress limit (default 60 min): limit on `stale`; `elapsed` is not limited, so a Worker that keeps changing the workspace runs as long as it needs; raise it when a single command run by the Worker may legitimately run that long without workspace changes.
    - Wait as in Polling; after each `RUNNING`, poll again the same way. Never read the log while waiting.
    - Act on the state:
-     - `DONE` → read the final report, then inspect and verify (§5);
+     - `DONE` → read the final report (if the log has none, its last lines), then inspect and verify (§5);
      - `DEAD` → the Worker crashed or was killed; treat the round as failed;
      - `NO_PROGRESS` → terminate its process tree; treat the round as timed out.
    - After every round, terminate any processes the Worker left running.
@@ -254,11 +254,11 @@ After every worker:
 
 ```bash
 git status --short
-git diff --stat
-git diff
+git diff HEAD --stat
+git diff HEAD
 ```
 
-Because HEAD is the last checkpoint, this shows only the current round's changes plus the unchanged baseline changes. Read large diffs file by file (`git diff -- <path>`). Untracked files appear only as `??` in `git status --short`; read new ones (those absent from the baseline status) directly.
+Because HEAD is the last checkpoint, this shows only the current round's changes plus the unchanged baseline changes. Read large diffs file by file (`git diff HEAD -- <path>`). Untracked files appear only as `??` in `git status --short`; read new ones (those absent from the baseline status) directly.
 
 Reject changes that:
 
@@ -287,6 +287,8 @@ Then independently run the verification for every Criterion, including those alr
 bash .git/goal-driven/<task>/verify.sh <N> <label> '<command>' [tail-lines]
 pwsh -NoProfile -File .git/goal-driven/<task>/verify.ps1 <N> <label> '<command>' [tail-lines]
 ```
+
+Any failing step fails the command, including one before `;` or inside a pipe; handle an expected non-zero exit inside the command and end with an explicit `exit` (bash `rc=0; <cmd> || rc=$?; [ $rc = 3 ]; exit`, pwsh `try { <cmd> } catch { }; exit [int]($LASTEXITCODE -ne 3)`). When a verification may outlast the tool-call timeout, wait for it as in Polling (§3), background or yielding first; a verification cut off by a timeout is not a result.
 
 When the last lines do not show the failure, search the log; never read it whole.
 
